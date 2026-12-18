@@ -22,6 +22,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Caption,DejaVu Sans,72,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,2,2,60,60,360,1
+Style: Karaoke,DejaVu Sans,72,&H0000D7FF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,2,2,60,60,360,1
 Style: Hook,DejaVu Sans,84,&H00FFFFFF,&H00FFFFFF,&H00000000,&HC8000000,-1,0,0,0,100,100,0,0,3,4,0,8,60,60,180,1
 
 [Events]
@@ -44,7 +45,25 @@ def escape(text: str) -> str:
     return text.replace("\\", "").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
-def build(words: list, hook: str = "", hook_seconds: float = 3.0, group_size: int = 3) -> str:
+def group_words(words: list, group_size: int = 3, max_chars: int = 28, max_gap: float = 0.6) -> list:
+    """Chunk by phrase: size/char limit, sentence end, or a speech gap."""
+    groups, current = [], []
+    for word in words:
+        if current:
+            gap = float(word["start"]) - float(current[-1]["end"])
+            chars = sum(len(str(w["word"])) + 1 for w in current)
+            sentence_end = str(current[-1]["word"]).rstrip().endswith((".", "!", "?", "…"))
+            if len(current) >= group_size or chars > max_chars or gap > max_gap or sentence_end:
+                groups.append(current)
+                current = []
+        current.append(word)
+    if current:
+        groups.append(current)
+    return groups
+
+
+def build(words: list, hook: str = "", hook_seconds: float = 3.0, group_size: int = 3,
+          style: str = "highlight") -> str:
     lines = [HEADER]
     if hook:
         # Wrap the banner so it never overflows the 1080px frame width.
@@ -61,8 +80,21 @@ def build(words: list, hook: str = "", hook_seconds: float = 3.0, group_size: in
         lines.append(
             f"Dialogue: 1,{ts(0)},{ts(hook_seconds)},Hook,,0,0,0,,{hook_text}"
         )
-    for i in range(0, len(words), group_size):
-        group = words[i : i + group_size]
+    for group in group_words(words, group_size):
+        if style == "karaoke":
+            text = ""
+            for j, word in enumerate(group):
+                dur_cs = max(1, int(round((float(word["end"]) - float(word["start"])) * 100)))
+                gap = ""
+                if j + 1 < len(group):
+                    gap_cs = int(round((float(group[j + 1]["start"]) - float(word["end"])) * 100))
+                    if gap_cs > 0:
+                        gap = "{\\k" + str(gap_cs) + "}"
+                text += "{\\kf" + str(dur_cs) + "}" + escape(str(word["word"]).upper()) + " " + gap
+            lines.append(
+                f"Dialogue: 0,{ts(float(group[0]['start']))},{ts(float(group[-1]['end']))},"
+                f"Karaoke,,0,0,0,,{text.strip()}")
+            continue
         for active in group:
             parts = []
             for word in group:
@@ -82,6 +114,7 @@ def main() -> int:
     parser.add_argument("--hook", default="", help="hook banner text, first seconds")
     parser.add_argument("--hook-seconds", type=float, default=3.0)
     parser.add_argument("--group-size", type=int, default=3)
+    parser.add_argument("--style", choices=["highlight", "karaoke"], default="highlight")
     args = parser.parse_args()
 
     with open(args.words, encoding="utf-8") as fh:
@@ -89,7 +122,7 @@ def main() -> int:
     if not words:
         print("error: no words in input", file=sys.stderr)
         return 1
-    ass = build(words, args.hook, args.hook_seconds, args.group_size)
+    ass = build(words, args.hook, args.hook_seconds, args.group_size, args.style)
     with open(args.output, "w", encoding="utf-8") as fh:
         fh.write(ass)
     print(f"wrote {args.output} ({len(words)} words)")

@@ -19,3 +19,26 @@ Concepts it builds on, with thanks:
 
 Both projects are MIT licensed. If code from either is ever incorporated
 directly in the future, keep their copyright and permission notices with it.
+
+## Second wave (2026-12-19, reviewed at Liam's request)
+
+Concepts adapted, code rewritten, from these MIT projects:
+
+- tutorialunfaed3/Riset-Topik-Viral-skill — anti-duplicate archive idea
+  (adapted from topic archive to clip archive with timestamp overlap),
+  topic-research mode for original fact content.
+- tutorialunfaed3/Hook-Caption-Generator-skill — three hook variants
+  (shocking / question / big number), second 0-1 visual, curiosity gap,
+  pinned-comment question.
+- tutorialunfaed3/Auto-Subtitle-Indonesia-skill — faster-whisper word
+  timestamps as the no-subtitle fallback, karaoke sweep caption style.
+- tutorialunfaed3/Cover-Reel-Otomatis-skill — most-detailed-frame cover
+  heuristic (largest candidate JPEG) plus big title.
+- tutorialunfaed3/Auto-Cut-Video-skill — labelled PART 1/2/3 series;
+  boundaries here snap to silences instead of mechanical equal cuts.
+- tutorialunfaed3/Satu-Video-Semua-Platform-skill — multi-shape exports
+  (9:16, WhatsApp Status, 1:1, 16:9) with blur canvas.
+- satyaxbt/reel-skills — house rules, QA gate and failure-log concepts,
+  phrase-aware caption chunking. Its 66 animated story styles were NOT
+  imported: they serve original animated explainers, not campaign
+  clipping, and one account needs packaging consistency over style volume.
