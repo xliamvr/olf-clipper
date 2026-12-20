@@ -15,6 +15,14 @@
 ## Campaign intake and anti-duplicate archive
 
 - For every campaign brief, fill the registry in `references/campaign-platforms.md` (duration, credit, hashtag, watermark, exclusivity, payout, deadline) from the brief itself. Ask Liam once, together, for anything missing that changes the edit.
+- Turn the brief into `campaign.json` (shape: `references/contoh-campaign.json`) and validate it before rendering; fix every error, then work from the numbered checklist it writes. After writing the caption, verify it the same way, and compute the submit deadline from the actual post time:
+
+```text
+python3 ~/workspace/custom-skills/olf_viral_clipper/scripts/campaign_check.py check campaign.json
+python3 ~/workspace/custom-skills/olf_viral_clipper/scripts/campaign_check.py caption campaign.json caption.txt
+python3 ~/workspace/custom-skills/olf_viral_clipper/scripts/campaign_check.py deadline campaign.json --posted "2026-12-20 19:05"
+```
+
 - Before rendering, check the archive so the same moment is never clipped twice for the account, even across platforms; add every finished clip to it:
 
 ```text
@@ -29,7 +37,7 @@ python3 ~/workspace/custom-skills/olf_viral_clipper/scripts/clip_archive.py add 
 
 ## Acquire source and transcript
 
-- Check tools first: `ffmpeg -filters | grep subtitles` must show the subtitles filter (libass). If `yt-dlp` is missing, install it into the workspace venv (`python3 -m venv ~/workspace/.venv-clipper && ~/workspace/.venv-clipper/bin/pip install yt-dlp`) instead of touching the system Python.
+- Check tools first, before any download: run `python3 scripts/preflight.py` from this skill's folder (python, ffmpeg/ffprobe, libass subtitles filter, yt-dlp, JS runtime). Fix every FAIL it prints, then re-run until PASS. If `yt-dlp` is missing, install it into the workspace venv (`python3 -m venv ~/workspace/.venv-clipper && ~/workspace/.venv-clipper/bin/pip install yt-dlp`) instead of touching the system Python. Current yt-dlp also needs a JavaScript runtime for YouTube: pass `--js-runtimes node` (or deno/bun, whichever preflight found).
 - Download at most 1080p, prefer mp4/m4a, and fetch subtitles in Indonesian first, then English, including auto-captions as fallback.
 - If no subtitles exist, transcribe the audio with word timestamps (use the transcribe_recordings skill, or faster-whisper `small` int8 with VAD in the workspace venv — model downloads once, about 500 MB) — word-level timing is required for captions, sentence-level SRT alone is not enough for the karaoke highlight; when only SRT exists, distribute each line's words evenly across its timestamps and say so in the report. Automatic transcription mishears slang and names: offer word fixes, never silently ship a wrong name.
 - Keep the original file untouched; all cuts are new files under `~/workspace/clips/<source-slug>/`.
@@ -40,8 +48,15 @@ Collect candidates from every available signal, then score them; never pick by g
 
 1. **Most Replayed heatmap** (when YouTube exposes it): peaks are real audience behaviour, weight them highest. Absent on new/small videos — that is normal, not a failure.
 2. **Timestamped comments**: clusters of timestamps, repeated quotes, strong reactions mark moments viewers already clip mentally.
-3. **Transcript scoring** by reading the full transcript: hook strength of the opening line, payoff completeness, emotion/surprise, standalone clarity without prior context, one clear topic.
-4. Penalize mid-thought starts, endings before the payoff, moments that need five minutes of context, overlapping speakers, and noisy audio.
+3. **Volume + chat spikes** (long streams/VODs, where heatmap is usually absent): loudness jumps mark shouting/laughter/clutch moments, chat-replay density marks where chat exploded. Get 0-10 scores from the helper and feed them as `volume`/`chat` signals:
+
+```text
+python3 ~/workspace/custom-skills/olf_viral_clipper/scripts/audio_peaks.py vod.mp4 --json peaks.json
+python3 ~/workspace/custom-skills/olf_viral_clipper/scripts/audio_peaks.py --chat chat.live_chat.json --json chat.json
+```
+
+4. **Transcript scoring** by reading the full transcript: hook strength of the opening line, payoff completeness, emotion/surprise, standalone clarity without prior context, one clear topic.
+5. Penalize mid-thought starts, endings before the payoff, moments that need five minutes of context, overlapping speakers, and noisy audio.
 
 Write candidates to JSON and rank them with the helper; it renormalizes weights when a signal is missing and suppresses near-duplicate overlaps:
 
@@ -49,7 +64,7 @@ Write candidates to JSON and rank them with the helper; it renormalizes weights 
 python3 ~/workspace/custom-skills/olf_viral_clipper/scripts/rank_moments.py candidates.json --top 10
 ```
 
-Each candidate: `id`, `start`, `end`, `title`, `signals` (heatmap, comments, hook, payoff, emotion, standalone, clarity; each 0-10 or omitted), `penalties` (mid_thought_start, weak_ending, needs_context).
+Each candidate: `id`, `start`, `end`, `title`, `signals` (heatmap, comments, volume, chat, hook, payoff, emotion, standalone, clarity; each 0-10 or omitted), `penalties` (mid_thought_start, weak_ending, needs_context).
 
 Show Liam the ranked list with one-line reasons before rendering when the brief is exploratory; render straight away when he already said to produce the clips.
 
@@ -84,8 +99,11 @@ python3 ~/workspace/custom-skills/olf_viral_clipper/scripts/render_clip.py sourc
 
 - `--mode crop`: centre-crop 9:16 for a single speaker near frame centre. Check sampled frames first; if the face sits off-centre, pre-crop with an explicit x offset or switch mode.
 - `--mode blur`: blurred-canvas layout keeping the full 16:9 frame. Use for two speakers, screen recordings, charts, or on-screen text that cropping would destroy.
+- `--mode stack --cam x,y,w,h`: facecam panel on top, full-width main frame below (gameplay/HUD never cropped). The stream/game default. `--cam` is the facecam box as frame fractions (top-right cam ≈ `0.72,0.0,0.28,0.32`); sample a frame and measure it, never guess blindly.
+- `--mode follow`: 9:16 crop that follows the face (podcast/just-chatting/IRL single speaker). Needs OpenCV in the clipper venv (`pip install opencv-python-headless`); without it the script errors honestly — fall back to stack/crop, never claim tracking that did not happen.
+- Campaign overlays, only when the brief asks: `--watermark "TEXT"` or `--watermark-logo logo.png` (bottom-right safe zone), `--disclosure "TEXT" --disclosure-secs 4` (opening seconds, top safe zone). Default off; Indonesian campaign rules come from the brief, not from foreign ad law.
 - The renderer re-encodes (frame-accurate cuts, unlike stream-copy), outputs 1080x1920 H.264 + AAC, loudness-normalized to about -14 LUFS for phone playback, faststart enabled.
-- Face-tracking crop, silence removal, b-roll and zoom punches are upgrades to add per brief, not defaults; say plainly when a clip would benefit and what it costs in time.
+- Silence removal, b-roll and zoom punches are upgrades to add per brief, not defaults; say plainly when a clip would benefit and what it costs in time.
 
 ## Cover, series parts, and platform variants
 
@@ -119,7 +137,7 @@ python3 ~/workspace/custom-skills/olf_viral_clipper/scripts/qa_clip.py clip.mp4 
 - Probe every output: 1080x1920, duration inside the band, audio present.
 - Extract frames at start, middle and end and actually look at them: face not cut off, captions readable and clear of platform UI zones (bottom ~25%, right rail), hook banner legible, no black frames.
 - Listen-check boundaries when possible: first word complete, last word complete, no clipped syllables.
-- Verify credit line, title, caption and hashtags match campaign rules exactly.
+- Verify credit line, title, caption and hashtags match campaign rules exactly — run `campaign_check.py caption` instead of eyeballing it.
 
 ## Deliverable package
 
@@ -127,6 +145,7 @@ Per clip, hand Liam: the MP4 and cover, plus a ready-to-post block — title (ho
 
 ## Failure log
 
+- YouTube download died with HTTP 403 on every player API (seen 2026-12-19, yt-dlp 2026.12.12, NASA video): first retry with `--js-runtimes node`; if 403 persists it is usually the network/IP being refused, not the clip scripts. Do not loop retries. Fall back in order: (1) the campaign's own download link or the creator's file, (2) a local file Liam uploads, (3) report the block honestly with the exact error. Local-file clipping is unaffected.
 - Hook banner overflowed the frame width when long. Fix: wrap to at most 18 characters per line, max 3 lines (already in make_captions.py).
 - Stream-copy cuts land on keyframes, not the chosen frame. Fix: always re-encode.
 - Caption file paths with spaces/colons break the ffmpeg subtitles filter. Fix: space-free clip folders.

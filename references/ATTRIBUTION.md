@@ -42,3 +42,19 @@ Concepts adapted, code rewritten, from these MIT projects:
   phrase-aware caption chunking. Its 66 animated story styles were NOT
   imported: they serve original animated explainers, not campaign
   clipping, and one account needs packaging consistency over style volume.
+
+## Third wave (2026-12-20, reviewed at Liam's request)
+
+Concepts adapted, code rewritten from scratch:
+
+- social-media-skills/ai-clipping-skill (MIT, Frank Heijdenrijk) —
+  brief-to-checklist validation, required hashtag/mention/link/credit
+  caption checks, watermark/disclosure overlays, submit-deadline
+  arithmetic. Its WoopSocial posting and mandatory FTC-style disclosure
+  were NOT imported: posting stays manual and disclosure follows the
+  Indonesian campaign brief.
+- stream-clips (zip shared via Google Drive, NO license file inside) —
+  concept only: facecam-over-gameplay stack layout, face-following crop,
+  loudness-spike and chat-replay-density moment signals. No code or text
+  was copied; the implementations here are original. Its browser-cookie
+  suggestion was NOT imported.

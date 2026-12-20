@@ -3,9 +3,11 @@
 
 Input JSON: list of candidates, each:
   {"id": "c1", "start": 123.0, "end": 165.0, "title": "...",
-   "signals": {"heatmap": 0-10, "comments": 0-10, "hook": 0-10,
-               "payoff": 0-10, "emotion": 0-10, "standalone": 0-10,
-               "clarity": 0-10},
+   "signals": {"heatmap": 0-10, "comments": 0-10, "volume": 0-10,
+               "chat": 0-10, "hook": 0-10, "payoff": 0-10,
+               "emotion": 0-10, "standalone": 0-10, "clarity": 0-10},
+Volume/chat scores come from audio_peaks.py (loudness spikes and
+chat-replay density on long streams where no heatmap exists).
    "penalties": {"mid_thought_start": 0-10, "weak_ending": 0-10,
                  "needs_context": 0-10}}
 Missing signals are treated as unknown and the remaining weights are
@@ -17,13 +19,15 @@ import json
 import sys
 
 WEIGHTS = {
-    "heatmap": 0.22,     # real audience replay behaviour
-    "comments": 0.13,    # timestamped comment density/sentiment
-    "hook": 0.20,        # first-3-seconds stopping power
-    "payoff": 0.15,      # the moment delivers a complete point
-    "emotion": 0.10,     # surprise, humour, tension, awe
-    "standalone": 0.12,  # makes sense with zero prior context
-    "clarity": 0.08,     # clean audio, one speaker, readable topic
+    "heatmap": 0.20,     # real audience replay behaviour
+    "comments": 0.11,    # timestamped comment density/sentiment
+    "volume": 0.10,      # loudness spike (audio_peaks.py): shout/laugh/clutch
+    "chat": 0.08,        # chat-replay density spike (audio_peaks.py --chat)
+    "hook": 0.18,        # first-3-seconds stopping power
+    "payoff": 0.13,      # the moment delivers a complete point
+    "emotion": 0.08,     # surprise, humour, tension, awe
+    "standalone": 0.08,  # makes sense with zero prior context
+    "clarity": 0.04,     # clean audio, one speaker, readable topic
 }
 PENALTY_WEIGHT = 0.06  # per penalty point, subtracted from 0-10 score
 
